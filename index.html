@@ -289,6 +289,7 @@
                         <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                                 <button onclick="setOrderStatusFilter('active')" data-order-filter="active" class="order-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">المفتوحة فقط</button>
+                                <button onclick="setOrderStatusFilter('credit')" data-order-filter="credit" class="order-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">آجل (متبقي عليه)</button>
                                 <button onclick="setOrderStatusFilter('delivered')" data-order-filter="delivered" class="order-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">تم التسليم (الأرشيف)</button>
                                 <button onclick="setOrderStatusFilter('all')" data-order-filter="all" class="order-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">الكل</button>
                             </div>
@@ -924,6 +925,15 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">ملاحظة</label>
                     <input type="text" id="pmNote" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold outline-none">
+                </div>
+                <div id="pmCreditHelper" class="hidden space-y-2">
+                    <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 p-2.5 rounded-xl font-semibold">
+                        <i class="fa-solid fa-circle-info ml-1"></i>
+                        للتسليم الآجل: اكتب <strong>0</strong> (أو الدفعة الجزئية المستلمة الآن) وسيتم ترحيل الباقي تلقائياً على حساب العميل والأمر.
+                    </p>
+                    <button type="button" onclick="deliverOrderOnCreditNow()" class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-clock-rotate-left"></i><span>تسليم آجل بالكامل (بدون دفع الآن)</span>
+                    </button>
                 </div>
                 <button type="submit" id="pmSubmitBtn" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm">تأكيد</button>
             </form>
@@ -1615,8 +1625,11 @@
                             </button>` : ''}
                         ${!isDelivered ? `
                             <button onclick="openDeliverOrderModal('${order.id}')" class="flex-1 py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold flex items-center justify-center gap-1">
-                                <i class="fa-solid fa-check-double"></i><span>${remaining > 0 ? 'تحصيل الباقي وتسليم' : 'تسليم الأمر'}</span>
-                            </button>` : ''}
+                                <i class="fa-solid fa-check-double"></i><span>${remaining > 0 ? 'تسليم (نقدي / آجل)' : 'تسليم الأمر'}</span>
+                            </button>` : (remaining > 0 ? `
+                            <button onclick="openCollectOrderModal('${order.id}')" class="flex-1 py-2 px-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-[11px] font-bold flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-hand-holding-dollar"></i><span>تحصيل المتبقي</span>
+                            </button>` : '')}
                         <button onclick="openInvoiceModal('${order.id}')" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold flex items-center gap-1">
                             <i class="fa-solid fa-file-invoice"></i><span>الفاتورة</span>
                         </button>
@@ -1639,6 +1652,7 @@
 
             const list = state.workOrders.filter(o => {
                 if (state.orderStatusFilter === 'active') return o.status !== 'تم التسليم';
+                if (state.orderStatusFilter === 'credit') return o.status === 'تم التسليم' && (Number(o.total) - Number(o.paid)) > 0;
                 if (state.orderStatusFilter === 'delivered') return o.status === 'تم التسليم';
                 return true;
             }).sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate));
@@ -1680,12 +1694,45 @@
             document.getElementById('pmMode').value = 'deliver_order';
             document.getElementById('pmOrderId').value = order.id;
             document.getElementById('pmPartyId').value = order.clientId;
-            document.getElementById('paymentModalTitle').textContent = `تحصيل الباقي وتسليم أمر #${order.orderNo}`;
+            document.getElementById('paymentModalTitle').textContent = `تسليم أمر #${order.orderNo} (نقدي أو آجل)`;
             document.getElementById('pmSubtitle').textContent = `العميل: ${client?.name || ''} • المتبقي على الأمر: ${formatMoney(remaining)}`;
             document.getElementById('pmAmount').value = remaining;
             document.getElementById('pmDate').value = todayStr();
             document.getElementById('pmNote').value = `تحصيل باقي أمر تشغيل #${order.orderNo}`;
-            document.getElementById('pmSubmitBtn').textContent = 'تأكيد التحصيل والتسليم';
+            document.getElementById('pmSubmitBtn').textContent = 'تأكيد التسليم بالمبلغ المكتوب';
+            document.getElementById('pmCreditHelper').classList.remove('hidden');
+            openModal('paymentModal');
+        }
+
+        function deliverOrderOnCreditNow() {
+            const orderId = document.getElementById('pmOrderId').value;
+            const order = state.workOrders.find(o => o.id === orderId);
+            if (!order) return;
+            order.status = 'تم التسليم';
+            state.isDemo = false;
+            saveData();
+            closeModal('paymentModal');
+            renderAll();
+            const rem = Math.max(0, Number(order.total) - Number(order.paid));
+            showToast(`تم تسليم أمر #${order.orderNo} آجل — متبقي على العميل ${formatMoney(rem)}`);
+        }
+
+        function openCollectOrderModal(orderId) {
+            const order = state.workOrders.find(o => o.id === orderId);
+            if (!order) return;
+            const client = state.parties.find(p => p.id === order.clientId);
+            const remaining = Math.max(0, Number(order.total) - Number(order.paid));
+
+            document.getElementById('pmMode').value = 'collect_order';
+            document.getElementById('pmOrderId').value = order.id;
+            document.getElementById('pmPartyId').value = order.clientId;
+            document.getElementById('paymentModalTitle').textContent = `تحصيل متبقي أمر آجل #${order.orderNo}`;
+            document.getElementById('pmSubtitle').textContent = `العميل: ${client?.name || ''} • المتبقي على الأمر: ${formatMoney(remaining)}`;
+            document.getElementById('pmAmount').value = remaining;
+            document.getElementById('pmDate').value = todayStr();
+            document.getElementById('pmNote').value = `تحصيل دفعة آجل لأمر تشغيل #${order.orderNo}`;
+            document.getElementById('pmSubmitBtn').textContent = 'تأكيد التحصيل';
+            document.getElementById('pmCreditHelper').classList.add('hidden');
             openModal('paymentModal');
         }
 
@@ -1983,6 +2030,7 @@
             document.getElementById('pmDate').value = todayStr();
             document.getElementById('pmNote').value = isCust ? 'دفعة من تحت الحساب' : 'دفعة سداد للمورد';
             document.getElementById('pmSubmitBtn').textContent = isCust ? 'تأكيد التحصيل' : 'تأكيد السداد';
+            document.getElementById('pmCreditHelper').classList.add('hidden');
             openModal('paymentModal');
         }
 
@@ -2009,7 +2057,20 @@
                         partyId, orderId
                     });
                 }
-                showToast('تم التحصيل وتسليم أمر التشغيل بنجاح');
+                const rem = order ? Math.max(0, Number(order.total) - Number(order.paid)) : 0;
+                showToast(rem > 0 ? `تم التسليم (آجل) — متبقي ${formatMoney(rem)}` : 'تم التحصيل وتسليم أمر التشغيل بنجاح');
+            } else if (mode === 'collect_order') {
+                const order = state.workOrders.find(o => o.id === orderId);
+                if (order && amount > 0) {
+                    order.paid = Number(order.paid || 0) + amount;
+                    state.transactions.unshift({
+                        id: genId('tx'), scope: 'work', type: 'income', amount,
+                        category: 'تحصيل عملاء', wallet, date, note: note || `تحصيل متبقي أمر تشغيل #${order.orderNo}`,
+                        partyId, orderId
+                    });
+                }
+                const rem = order ? Math.max(0, Number(order.total) - Number(order.paid)) : 0;
+                showToast(rem > 0 ? `تم التحصيل — متبقي على الأمر ${formatMoney(rem)}` : 'تم تحصيل المتبقي بالكامل وإغلاق الأمر ✓');
             } else if (mode === 'client_pay') {
                 if (amount > 0) {
                     state.transactions.unshift({
