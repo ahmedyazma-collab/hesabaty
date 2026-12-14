@@ -905,8 +905,16 @@
                 <input type="hidden" id="pmOrderId">
                 <p id="pmSubtitle" class="text-xs font-bold text-indigo-700 bg-indigo-50 p-2.5 rounded-xl"></p>
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ (ج.م) *</label>
-                    <input type="number" step="0.01" min="0" id="pmAmount" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-lg font-extrabold outline-none focus:border-emerald-500">
+                    <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ المدفوع الآن (ج.م) *</label>
+                    <input type="number" step="0.01" min="0" id="pmAmount" oninput="updatePaymentModalPreview()" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-lg font-extrabold outline-none focus:border-emerald-500">
+                    <div id="pmLivePreview" class="hidden grid grid-cols-2 gap-2 mt-2 text-[11px] font-bold">
+                        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-2.5 py-1.5">
+                            يدخل الخزنة الآن: <strong id="pmPrevPaid">0 ج.م</strong>
+                        </div>
+                        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-2.5 py-1.5">
+                            متبقي آجل على العميل: <strong id="pmPrevRem">0 ج.م</strong>
+                        </div>
+                    </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -1699,22 +1707,62 @@
             document.getElementById('pmAmount').value = remaining;
             document.getElementById('pmDate').value = todayStr();
             document.getElementById('pmNote').value = `تحصيل باقي أمر تشغيل #${order.orderNo}`;
-            document.getElementById('pmSubmitBtn').textContent = 'تأكيد التسليم بالمبلغ المكتوب';
+            document.getElementById('pmSubmitBtn').textContent = 'تأكيد التسليم وتسجيل المبلغ المكتوب';
             document.getElementById('pmCreditHelper').classList.remove('hidden');
+            updatePaymentModalPreview();
             openModal('paymentModal');
+        }
+
+        function updatePaymentModalPreview() {
+            const mode = document.getElementById('pmMode').value;
+            const previewEl = document.getElementById('pmLivePreview');
+            if (!previewEl) return;
+            if (mode !== 'deliver_order' && mode !== 'collect_order') {
+                previewEl.classList.add('hidden');
+                return;
+            }
+            const orderId = document.getElementById('pmOrderId').value;
+            const order = state.workOrders.find(o => o.id === orderId);
+            if (!order) { previewEl.classList.add('hidden'); return; }
+            const currentRem = Math.max(0, Number(order.total) - Number(order.paid));
+            const entered = Math.max(0, parseFloat(document.getElementById('pmAmount').value) || 0);
+            const afterRem = Math.max(0, currentRem - entered);
+            document.getElementById('pmPrevPaid').textContent = formatMoney(entered);
+            document.getElementById('pmPrevRem').textContent = formatMoney(afterRem);
+            previewEl.classList.remove('hidden');
         }
 
         function deliverOrderOnCreditNow() {
             const orderId = document.getElementById('pmOrderId').value;
             const order = state.workOrders.find(o => o.id === orderId);
             if (!order) return;
+
+            const currentRem = Math.max(0, Number(order.total) - Number(order.paid));
+            const entered = Math.max(0, parseFloat(document.getElementById('pmAmount').value) || 0);
+            // إذا كتب المستخدم دفعة جزئية (أكبر من 0 وأقل من المتبقي) ثم ضغط الزر، نسجلها في الخزنة وكشف حساب العميل
+            const partialPaid = (entered > 0 && entered < currentRem) ? entered : 0;
+
             order.status = 'تم التسليم';
+            if (partialPaid > 0) {
+                const wallet = document.getElementById('pmWallet').value;
+                const date = document.getElementById('pmDate').value || todayStr();
+                const note = document.getElementById('pmNote').value.trim() || `دفعة جزئية عند تسليم أمر تشغيل #${order.orderNo}`;
+                order.paid = Number(order.paid || 0) + partialPaid;
+                state.transactions.unshift({
+                    id: genId('tx'), scope: 'work', type: 'income', amount: partialPaid,
+                    category: 'تحصيل عملاء', wallet, date, note,
+                    partyId: order.clientId, orderId: order.id
+                });
+            }
+
             state.isDemo = false;
             saveData();
             closeModal('paymentModal');
             renderAll();
             const rem = Math.max(0, Number(order.total) - Number(order.paid));
-            showToast(`تم تسليم أمر #${order.orderNo} آجل — متبقي على العميل ${formatMoney(rem)}`);
+            showToast(partialPaid > 0
+                ? `تم تسجيل دفعة ${formatMoney(partialPaid)} والتسليم آجل — متبقي ${formatMoney(rem)}`
+                : `تم تسليم أمر #${order.orderNo} آجل — متبقي على العميل ${formatMoney(rem)}`);
         }
 
         function openCollectOrderModal(orderId) {
@@ -1733,6 +1781,7 @@
             document.getElementById('pmNote').value = `تحصيل دفعة آجل لأمر تشغيل #${order.orderNo}`;
             document.getElementById('pmSubmitBtn').textContent = 'تأكيد التحصيل';
             document.getElementById('pmCreditHelper').classList.add('hidden');
+            updatePaymentModalPreview();
             openModal('paymentModal');
         }
 
@@ -2054,7 +2103,7 @@
                     state.transactions.unshift({
                         id: genId('tx'), scope: 'work', type: 'income', amount,
                         category: 'تحصيل عملاء', wallet, date, note: note || 'تحصيل وتسليم أمر تشغيل',
-                        partyId, orderId
+                        partyId: order ? order.clientId : partyId, orderId
                     });
                 }
                 const rem = order ? Math.max(0, Number(order.total) - Number(order.paid)) : 0;
