@@ -45,6 +45,7 @@
 
         /* تنسيق الطباعة النظيف للفواتير وكشوف الحساب فقط */
         @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body * { visibility: hidden !important; }
             .print-active, .print-active * { visibility: visible !important; }
             .print-active {
@@ -733,6 +734,10 @@
                             <label class="block text-xs font-bold text-slate-600 mb-1">المورد (اختياري)</label>
                             <select id="wtSupplier" onchange="onWtSupplierChange()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none"></select>
                         </div>
+                        <div id="wtClientWrap" class="hidden">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">العميل (اختياري - يُخصم من حسابه)</label>
+                            <select id="wtClient" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none"></select>
+                        </div>
                     </div>
                     <!-- خيار نوع التعامل مع المورد (سداد دفعة vs فاتورة مشتريات جديدة) -->
                     <div id="wtSupplierActionWrap" class="hidden bg-amber-50/80 border border-amber-200 rounded-2xl p-3 space-y-2">
@@ -1388,11 +1393,14 @@
             const paymentsTotal = state.transactions
                 .filter(tx => tx.partyId === clientId && tx.scope === 'work' && tx.type === 'income')
                 .reduce((s, tx) => s + Number(tx.amount || 0), 0);
+            const net = opening + ordersTotal - paymentsTotal;
             return {
                 opening,
                 ordersTotal,
                 paymentsTotal,
-                remaining: Math.max(0, opening + ordersTotal - paymentsTotal)
+                net,
+                remaining: Math.max(0, net),
+                overpaid: Math.max(0, -net)
             };
         }
 
@@ -1403,11 +1411,14 @@
             const paymentsTotal = state.transactions
                 .filter(tx => tx.partyId === supplierId && tx.scope === 'work' && tx.type === 'expense')
                 .reduce((s, tx) => s + Number(tx.amount || 0), 0);
+            const net = opening + billsTotal - paymentsTotal;
             return {
                 opening,
                 billsTotal,
                 paymentsTotal,
-                remaining: Math.max(0, opening + billsTotal - paymentsTotal)
+                net,
+                remaining: Math.max(0, net),
+                overpaid: Math.max(0, -net)
             };
         }
 
@@ -1798,59 +1809,68 @@
             wa += `════════════════════\n`;
             const rows = order.items.map((item, i) => {
                 const lineTotal = Number(item.qty) * Number(item.price);
-                wa += `${i + 1}. ${item.desc}\n   (${item.qty} × ${formatMoney(item.price)}) = *${formatMoney(lineTotal)}*\n`;
+                wa += `${i + 1}. ${item.desc}\n   (العدد: ${item.qty} × السعر: ${formatMoney(item.price)}) = *${formatMoney(lineTotal)}*\n`;
                 return `
-                    <tr class="border-b border-slate-100 text-xs">
-                        <td class="py-2.5 px-2 font-bold text-slate-800">${item.desc}</td>
-                        <td class="py-2.5 px-2 text-center font-bold">${item.qty}</td>
-                        <td class="py-2.5 px-2 text-center">${formatMoney(item.price)}</td>
-                        <td class="py-2.5 px-2 font-extrabold text-slate-900">${formatMoney(lineTotal)}</td>
+                    <tr class="border-b border-slate-200 text-xs">
+                        <td class="py-2.5 px-3 font-bold text-slate-800 border-l border-slate-200">${item.desc}</td>
+                        <td class="py-2.5 px-2 text-center font-bold text-slate-700 border-l border-slate-200 whitespace-nowrap">${item.qty}</td>
+                        <td class="py-2.5 px-2 text-center font-semibold text-slate-700 border-l border-slate-200 whitespace-nowrap">${formatMoney(item.price)}</td>
+                        <td class="py-2.5 px-3 text-center font-extrabold text-slate-900 whitespace-nowrap">${formatMoney(lineTotal)}</td>
                     </tr>`;
             }).join('');
             wa += `════════════════════\n`;
-            wa += `💰 الإجمالي: *${formatMoney(order.total)}*\n`;
+            wa += `💰 إجمالي الفاتورة: *${formatMoney(order.total)}*\n`;
             wa += `✅ المدفوع: *${formatMoney(order.paid)}*\n`;
             wa += `📌 المتبقي: *${formatMoney(remaining)}*`;
             state.currentInvoiceWhatsApp = wa;
 
             document.getElementById('printable-invoice').innerHTML = `
-                <div class="flex items-start justify-between border-b-2 border-slate-200 pb-4">
+                <div class="flex items-start justify-between border-b-2 border-slate-300 pb-4">
                     <div>
                         <h2 class="text-xl font-extrabold text-indigo-700">فاتورة أمر تشغيل</h2>
-                        <p class="text-xs font-bold text-slate-500 mt-1">رقم الأمر: #${order.orderNo} • الحالة: ${order.status}</p>
+                        <p class="text-xs font-bold text-slate-500 mt-1">رقم الفاتورة: #${order.orderNo} • الحالة: ${order.status}</p>
                     </div>
                     <div class="text-left text-xs text-slate-600 space-y-0.5">
                         <p><strong>تاريخ الأمر:</strong> ${order.date}</p>
                         <p><strong>موعد التسليم:</strong> ${order.deliveryDate}</p>
                     </div>
                 </div>
-                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 text-xs">
-                    <p class="text-slate-500 font-bold">بيانات العميل:</p>
-                    <p class="text-sm font-extrabold text-slate-800 mt-0.5">${client?.name || ''} ${client?.phone ? `(${client.phone})` : ''}</p>
+                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                        <p class="text-slate-500 font-bold">المطلوب من السيد / العميل:</p>
+                        <p class="text-sm font-extrabold text-slate-800 mt-0.5">${client?.name || ''}</p>
+                    </div>
+                    ${client?.phone ? `<div class="text-left"><span class="text-slate-500 font-bold block">تليفون:</span><strong class="text-slate-800" dir="ltr">${client.phone}</strong></div>` : ''}
                 </div>
-                <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+                <div class="overflow-x-auto border border-slate-300 rounded-2xl">
                     <table class="w-full text-right border-collapse">
                         <thead>
-                            <tr class="bg-slate-100 text-slate-600 text-[11px] font-extrabold">
-                                <th class="py-2.5 px-2">البند</th>
-                                <th class="py-2.5 px-2 text-center">الكمية</th>
-                                <th class="py-2.5 px-2 text-center">السعر</th>
-                                <th class="py-2.5 px-2">الإجمالي</th>
+                            <tr class="bg-slate-100 text-slate-700 text-xs font-extrabold border-b-2 border-slate-300">
+                                <th class="py-3 px-3 border-l border-slate-200 w-1/2">البيان</th>
+                                <th class="py-3 px-2 text-center border-l border-slate-200">العدد</th>
+                                <th class="py-3 px-2 text-center border-l border-slate-200">السعر</th>
+                                <th class="py-3 px-3 text-center">الإجمالي</th>
                             </tr>
                         </thead>
                         <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr class="bg-indigo-50/90 border-t-2 border-slate-300 text-xs md:text-sm">
+                                <td colspan="3" class="py-3 px-3 font-extrabold text-indigo-900 text-left border-l border-slate-200">إجمالي الفاتورة</td>
+                                <td class="py-3 px-3 text-center font-extrabold text-indigo-900 whitespace-nowrap">${formatMoney(order.total)}</td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
-                <div class="grid grid-cols-3 gap-2.5 text-center pt-2">
-                    <div class="bg-slate-100 p-3 rounded-2xl">
-                        <span class="text-[11px] text-slate-500 font-bold block">الإجمالي</span>
+                <div class="grid grid-cols-3 gap-2.5 text-center pt-1">
+                    <div class="bg-slate-100 border border-slate-200 p-3 rounded-2xl">
+                        <span class="text-[11px] text-slate-500 font-bold block">إجمالي الفاتورة</span>
                         <strong class="text-sm md:text-base text-slate-900">${formatMoney(order.total)}</strong>
                     </div>
-                    <div class="bg-emerald-50 p-3 rounded-2xl">
+                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
                         <span class="text-[11px] text-emerald-700 font-bold block">المدفوع</span>
                         <strong class="text-sm md:text-base text-emerald-800">${formatMoney(order.paid)}</strong>
                     </div>
-                    <div class="bg-amber-50 p-3 rounded-2xl">
+                    <div class="bg-amber-50 border border-amber-200 p-3 rounded-2xl">
                         <span class="text-[11px] text-amber-700 font-bold block">المتبقي</span>
                         <strong class="text-sm md:text-base text-amber-900">${formatMoney(remaining)}</strong>
                     </div>
@@ -1936,8 +1956,8 @@
                                 <p class="text-xs text-slate-500 mt-0.5">${p.phone || 'بدون رقم'}${p.notes ? ' • ' + p.notes : ''}</p>
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
-                                <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${bal.remaining > 0 ? (isCust ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700') : 'bg-emerald-50 text-emerald-700'}">
-                                    ${bal.remaining > 0 ? (isCust ? 'عليه ' : 'له ') + formatMoney(bal.remaining) : 'خالص'}
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${bal.net > 0 ? (isCust ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700') : (bal.net < 0 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-emerald-50 text-emerald-700')}">
+                                    ${bal.net > 0 ? (isCust ? 'عليه ' : 'له ') + formatMoney(bal.net) : (bal.net < 0 ? (isCust ? 'له عندنا ' : 'لنا عنده ') + formatMoney(bal.overpaid) : 'خالص')}
                                 </span>
                                 <button onclick="openPartyModal('${p.type}', '${p.id}')" title="تعديل" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 flex items-center justify-center text-xs"><i class="fa-solid fa-pen"></i></button>
                                 <button onclick="confirmDeleteParty('${p.id}')" title="حذف" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center text-xs"><i class="fa-solid fa-trash"></i></button>
@@ -2028,11 +2048,13 @@
                         <td class="py-2.5 px-2 font-bold text-slate-800">${r.desc}${actionBtns}</td>
                         <td class="py-2.5 px-2 whitespace-nowrap font-bold text-slate-700">${r.debit > 0 ? formatMoney(r.debit) : '—'}</td>
                         <td class="py-2.5 px-2 whitespace-nowrap font-bold text-emerald-600">${r.credit > 0 ? formatMoney(r.credit) : '—'}</td>
-                        <td class="py-2.5 px-2 whitespace-nowrap font-extrabold ${running > 0 ? 'text-amber-700' : 'text-emerald-600'}">${formatMoney(Math.max(0, running))}</td>
+                        <td class="py-2.5 px-2 whitespace-nowrap font-extrabold ${running > 0 ? 'text-amber-700' : (running < 0 ? 'text-indigo-700' : 'text-emerald-600')}">${running > 0 ? formatMoney(running) : (running < 0 ? (isCust ? 'له ' : 'لنا ') + formatMoney(Math.abs(running)) : '0 ج.م')}</td>
                     </tr>`;
             }).join('');
 
-            wa += `════════════════════\n📌 *الرصيد المتبقي النهائي: ${formatMoney(bal.remaining)}*`;
+            const finalLabel = bal.net < 0 ? (isCust ? 'رصيد للعميل عندنا' : 'رصيد لنا عند المورد') : 'المتبقي النهائي';
+            const finalVal = bal.net < 0 ? bal.overpaid : bal.remaining;
+            wa += `════════════════════\n📌 *${finalLabel}: ${formatMoney(finalVal)}*`;
             state.currentStatementWhatsApp = wa;
 
             document.getElementById('printable-statement').innerHTML = `
@@ -2044,7 +2066,7 @@
                 <div class="grid grid-cols-3 gap-2.5 text-center">
                     <div class="bg-slate-50 p-3 rounded-2xl"><span class="text-[11px] text-slate-500 font-bold block">إجمالي المستحق</span><strong class="text-sm">${formatMoney(bal.opening + (isCust ? bal.ordersTotal : bal.billsTotal))}</strong></div>
                     <div class="bg-emerald-50 p-3 rounded-2xl"><span class="text-[11px] text-emerald-700 font-bold block">إجمالي المدفوع</span><strong class="text-sm text-emerald-800">${formatMoney(bal.paymentsTotal)}</strong></div>
-                    <div class="bg-amber-50 p-3 rounded-2xl"><span class="text-[11px] text-amber-700 font-bold block">المتبقي النهائي</span><strong class="text-sm text-amber-900">${formatMoney(bal.remaining)}</strong></div>
+                    <div class="${bal.net < 0 ? 'bg-indigo-50' : 'bg-amber-50'} p-3 rounded-2xl"><span class="text-[11px] ${bal.net < 0 ? 'text-indigo-700' : 'text-amber-700'} font-bold block">${finalLabel}</span><strong class="text-sm ${bal.net < 0 ? 'text-indigo-900' : 'text-amber-900'}">${formatMoney(finalVal)}</strong></div>
                 </div>
                 <div class="overflow-x-auto border border-slate-200 rounded-2xl">
                     <table class="w-full text-right border-collapse">
@@ -2074,7 +2096,9 @@
             document.getElementById('pmPartyId').value = partyId;
             document.getElementById('pmOrderId').value = '';
             document.getElementById('paymentModalTitle').textContent = isCust ? 'تحصيل دفعة من عميل' : 'سداد دفعة لمورد';
-            document.getElementById('pmSubtitle').textContent = `${party.name} • المتبقي الحالي: ${formatMoney(bal.remaining)}`;
+            document.getElementById('pmSubtitle').textContent = bal.net < 0
+                ? `${party.name} • ${isCust ? 'له عندنا' : 'لنا عنده'}: ${formatMoney(bal.overpaid)}`
+                : `${party.name} • المتبقي الحالي: ${formatMoney(bal.remaining)}`;
             document.getElementById('pmAmount').value = bal.remaining > 0 ? bal.remaining : '';
             document.getElementById('pmDate').value = todayStr();
             document.getElementById('pmNote').value = isCust ? 'دفعة من تحت الحساب' : 'دفعة سداد للمورد';
@@ -2406,6 +2430,12 @@
             const sSel = document.getElementById('wtSupplier');
             sSel.innerHTML = `<option value="">بدون مورد (مصروف مباشر)</option>` + supps.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
             if (preselectId && supps.some(s => s.id === preselectId)) sSel.value = preselectId;
+
+            const wcSel = document.getElementById('wtClient');
+            if (wcSel) {
+                wcSel.innerHTML = `<option value="">بدون عميل (وارد مباشر)</option>` + custs.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                if (preselectId && custs.some(c => c.id === preselectId)) wcSel.value = preselectId;
+            }
         }
 
         function toggleInlineClient(force = null) {
@@ -2547,6 +2577,7 @@
             if (cats.includes(prevCat)) catEl.value = prevCat;
 
             document.getElementById('wtSupplierWrap').classList.toggle('hidden', type !== 'expense');
+            document.getElementById('wtClientWrap').classList.toggle('hidden', type !== 'income');
             onWtSupplierChange();
         }
 
@@ -2610,6 +2641,8 @@
             const type = state.workTxType;
             const total = parseFloat(document.getElementById('wtTotal').value) || 0;
             const supplierId = type === 'expense' ? document.getElementById('wtSupplier').value : '';
+            const clientId = type === 'income' ? (document.getElementById('wtClient')?.value || '') : '';
+            const partyId = type === 'expense' ? (supplierId || null) : (clientId || null);
             const isSupplierBill = type === 'expense' && supplierId && state.wtSupplierAction === 'bill';
             const paid = isSupplierBill ? (parseFloat(document.getElementById('wtPaid').value) || 0) : total;
             const wallet = document.getElementById('wtWallet').value;
@@ -2632,10 +2665,12 @@
                 if (total > 0) {
                     state.transactions.unshift({
                         id: txId, scope: 'work', type, amount: total, category, wallet, date, note,
-                        partyId: supplierId || null
+                        partyId
                     });
                 }
-                showToast(supplierId ? 'تم تسجيل سداد الدفعة وخصمها من حساب المورد' : 'تم حفظ الحركة بنجاح');
+                if (supplierId) showToast('تم تسجيل سداد الدفعة وخصمها من حساب المورد');
+                else if (clientId) showToast('تم تسجيل الوارد وربطه بحساب العميل تلقائياً');
+                else showToast('تم حفظ الحركة بنجاح');
             }
 
             state.isDemo = false;
