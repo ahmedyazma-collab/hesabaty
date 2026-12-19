@@ -1076,6 +1076,10 @@
                         <select id="editTxWallet" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none"></select>
                     </div>
                 </div>
+                <div id="editTxPartyWrap" class="hidden">
+                    <label id="editTxPartyLabel" class="block text-xs font-bold text-slate-600 mb-1">العميل / المورد</label>
+                    <select id="editTxParty" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold outline-none"></select>
+                </div>
                 <button type="submit" class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm">حفظ التعديلات</button>
             </form>
         </div>
@@ -1225,6 +1229,7 @@
             personalTxType: 'expense',
             transferMode: 'withdrawal',
             currentStatementPartyId: null,
+            returnToStatementPartyId: null,
             currentInvoiceWhatsApp: '',
             currentStatementWhatsApp: ''
         };
@@ -1996,7 +2001,7 @@
             // تجميع الحركات زمنياً مع الرصيد الافتتاحي كأول سطر
             const rowsData = [];
             if (bal.opening > 0) {
-                rowsData.push({ date: 'بداية الفترة', desc: 'رصيد سابق (بداية فترة)', debit: bal.opening, credit: 0 });
+                rowsData.push({ kind: 'opening', refId: partyId, date: 'بداية الفترة', desc: 'رصيد سابق (بداية فترة)', debit: bal.opening, credit: 0 });
             }
 
             state.currentStatementPartyId = partyId;
@@ -2028,27 +2033,33 @@
                 if (r.credit > 0) wa += `   مدفوع: ${formatMoney(r.credit)}\n`;
                 let actionBtns = '';
                 if (r.kind === 'bill') {
-                    actionBtns = `<span class="no-print inline-flex items-center gap-1 mr-1.5">
-                        <button onclick="closeModal('statementModal'); openEditBillModal('${r.refId}')" title="تعديل الفاتورة" class="text-indigo-500 hover:text-indigo-700"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                        <button onclick="confirmDeleteSupplierBill('${r.refId}')" title="حذف الفاتورة" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash text-[10px]"></i></button>
-                    </span>`;
+                    actionBtns = `<div class="inline-flex items-center justify-center gap-1">
+                        <button onclick="statementEditAction('bill', '${r.refId}', '${partyId}')" title="تعديل الفاتورة" class="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                        <button onclick="confirmDeleteSupplierBill('${r.refId}')" title="حذف الفاتورة" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-[11px]"></i></button>
+                    </div>`;
                 } else if (r.kind === 'tx') {
-                    actionBtns = `<span class="no-print inline-flex items-center gap-1 mr-1.5">
-                        <button onclick="closeModal('statementModal'); openEditTxModal('${r.refId}')" title="تعديل الدفعة" class="text-indigo-500 hover:text-indigo-700"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                        <button onclick="confirmDeleteTx('${r.refId}')" title="حذف الدفعة" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash text-[10px]"></i></button>
-                    </span>`;
+                    actionBtns = `<div class="inline-flex items-center justify-center gap-1">
+                        <button onclick="statementEditAction('tx', '${r.refId}', '${partyId}')" title="تعديل العملية" class="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                        <button onclick="confirmDeleteTx('${r.refId}')" title="حذف العملية" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-[11px]"></i></button>
+                    </div>`;
                 } else if (r.kind === 'order') {
-                    actionBtns = `<span class="no-print inline-flex items-center gap-1 mr-1.5">
-                        <button onclick="closeModal('statementModal'); editWorkOrder('${r.refId}')" title="تعديل الأمر" class="text-indigo-500 hover:text-indigo-700"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                    </span>`;
+                    actionBtns = `<div class="inline-flex items-center justify-center gap-1">
+                        <button onclick="statementEditAction('order', '${r.refId}', '${partyId}')" title="تعديل أمر التشغيل" class="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                        <button onclick="confirmDeleteWorkOrder('${r.refId}')" title="إلغاء وحذف أمر التشغيل" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-[11px]"></i></button>
+                    </div>`;
+                } else if (r.kind === 'opening') {
+                    actionBtns = `<div class="inline-flex items-center justify-center gap-1">
+                        <button onclick="statementEditAction('opening', '${partyId}', '${partyId}')" title="تعديل الرصيد السابق" class="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                    </div>`;
                 }
                 return `
-                    <tr class="border-b border-slate-100 text-xs">
+                    <tr class="border-b border-slate-100 hover:bg-slate-50/70 text-xs">
                         <td class="py-2.5 px-2 whitespace-nowrap text-slate-500">${r.date}</td>
-                        <td class="py-2.5 px-2 font-bold text-slate-800">${r.desc}${actionBtns}</td>
+                        <td class="py-2.5 px-2 font-bold text-slate-800">${r.desc}</td>
                         <td class="py-2.5 px-2 whitespace-nowrap font-bold text-slate-700">${r.debit > 0 ? formatMoney(r.debit) : '—'}</td>
                         <td class="py-2.5 px-2 whitespace-nowrap font-bold text-emerald-600">${r.credit > 0 ? formatMoney(r.credit) : '—'}</td>
                         <td class="py-2.5 px-2 whitespace-nowrap font-extrabold ${running > 0 ? 'text-amber-700' : (running < 0 ? 'text-indigo-700' : 'text-emerald-600')}">${running > 0 ? formatMoney(running) : (running < 0 ? (isCust ? 'له ' : 'لنا ') + formatMoney(Math.abs(running)) : '0 ج.م')}</td>
+                        <td class="py-2.5 px-2 text-center whitespace-nowrap no-print">${actionBtns}</td>
                     </tr>`;
             }).join('');
 
@@ -2077,14 +2088,28 @@
                                 <th class="py-2.5 px-2">${isCust ? 'عليه' : 'له'}</th>
                                 <th class="py-2.5 px-2">المدفوع</th>
                                 <th class="py-2.5 px-2">الرصيد</th>
+                                <th class="py-2.5 px-2 text-center no-print">تحكم</th>
                             </tr>
                         </thead>
-                        <tbody>${rowsHtml || '<tr><td colspan="5" class="py-6 text-center text-xs text-slate-400">لا توجد حركات</td></tr>'}</tbody>
+                        <tbody>${rowsHtml || '<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">لا توجد حركات</td></tr>'}</tbody>
                     </table>
                 </div>
             `;
             openModal('statementModal');
         }
+
+        function statementEditAction(kind, refId, partyId) {
+            state.returnToStatementPartyId = partyId;
+            closeModal('statementModal');
+            if (kind === 'bill') openEditBillModal(refId);
+            else if (kind === 'tx') openEditTxModal(refId);
+            else if (kind === 'order') editWorkOrder(refId);
+            else if (kind === 'opening') {
+                const p = state.parties.find(x => x.id === partyId);
+                if (p) openPartyModal(p.type, p.id);
+            }
+        }
+
 
         function openPartyPaymentModal(partyId) {
             const party = state.parties.find(p => p.id === partyId);
@@ -2405,6 +2430,9 @@
                 state.isDemo = false;
                 saveData();
                 renderAll();
+                if (!document.getElementById('statementModal').classList.contains('hidden') && state.currentStatementPartyId) {
+                    openStatementModal(state.currentStatementPartyId);
+                }
                 showToast(`تم إلغاء وحذف أمر التشغيل #${order.orderNo}`);
             });
         }
@@ -2532,8 +2560,8 @@
                 }
                 state.isDemo = false;
                 saveData();
-                closeModal('quickAddModal');
                 renderAll();
+                closeModal('quickAddModal');
                 showToast(`تم تعديل أمر التشغيل #${order ? order.orderNo : ''} بنجاح`);
                 return;
             }
@@ -2855,8 +2883,8 @@
             }
             state.isDemo = false;
             saveData();
-            closeModal('partyModal');
             renderAll();
+            closeModal('partyModal');
         }
 
         function confirmDeleteParty(partyId) {
@@ -2933,6 +2961,21 @@
                 hintEl.classList.add('hidden');
             }
 
+            // إظهار قائمة العميل أو المورد لحركات الشغل (غير المسحوبات) لتمكين التصحيح
+            const partyWrap = document.getElementById('editTxPartyWrap');
+            const partySel = document.getElementById('editTxParty');
+            const partyLbl = document.getElementById('editTxPartyLabel');
+            if (tx.scope === 'work' && !tx.isWithdrawal && !tx.orderId && !linkedBill) {
+                const isInc = tx.type === 'income';
+                const pList = state.parties.filter(p => p.type === (isInc ? 'customer' : 'supplier'));
+                partyLbl.textContent = isInc ? 'العميل المرتبط بالعملية (اختياري)' : 'المورد المرتبط بالعملية (اختياري)';
+                partySel.innerHTML = `<option value="">بدون ${isInc ? 'عميل' : 'مورد'}</option>` + pList.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+                partySel.value = tx.partyId || '';
+                partyWrap.classList.remove('hidden');
+            } else {
+                partyWrap.classList.add('hidden');
+            }
+
             openModal('editTxModal');
         }
 
@@ -2977,10 +3020,16 @@
                 });
             }
 
+            const partyWrap = document.getElementById('editTxPartyWrap');
+            if (partyWrap && !partyWrap.classList.contains('hidden')) {
+                const newPartyId = document.getElementById('editTxParty').value;
+                tx.partyId = newPartyId || null;
+            }
+
             state.isDemo = false;
             saveData();
-            closeModal('editTxModal');
             renderAll();
+            closeModal('editTxModal');
             showToast('تم تعديل الحركة وتحديث الأرصدة تلقائياً');
         }
 
@@ -3035,8 +3084,8 @@
             bill.date = document.getElementById('editBillDate').value;
             state.isDemo = false;
             saveData();
-            closeModal('editBillModal');
             renderAll();
+            closeModal('editBillModal');
             showToast('تم تعديل فاتورة المورد وتحديث رصيده');
         }
 
@@ -3213,7 +3262,19 @@
         }
 
         function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            if (id === 'statementModal') {
+                state.currentStatementPartyId = null;
+            }
+            if (['editTxModal', 'editBillModal', 'quickAddModal', 'partyModal'].includes(id) && state.returnToStatementPartyId) {
+                const pid = state.returnToStatementPartyId;
+                state.returnToStatementPartyId = null;
+                if (state.parties.some(p => p.id === pid)) {
+                    openStatementModal(pid);
+                }
+            }
+        }
 
         function showToast(msg) {
             const t = document.getElementById('toast');
