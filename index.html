@@ -168,11 +168,21 @@
                             <h2 class="text-xl md:text-2xl font-extrabold text-slate-800">لوحة المتابعة الرئيسية</h2>
                             <p class="text-xs text-slate-500" id="dashPeriodLabel">ملخص الأداء المالي والشغل المطلوب</p>
                         </div>
-                        <div class="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 overflow-x-auto no-scrollbar">
-                            <button onclick="setDashPeriod('all')" data-dash-period="all" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">الكل</button>
-                            <button onclick="setDashPeriod('today')" data-dash-period="today" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">اليوم</button>
-                            <button onclick="setDashPeriod('week')" data-dash-period="week" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">هذا الأسبوع</button>
-                            <button onclick="setDashPeriod('month')" data-dash-period="month" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">هذا الشهر</button>
+                        <div class="flex flex-col sm:items-end gap-2">
+                            <div class="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 overflow-x-auto no-scrollbar">
+                                <button onclick="setDashPeriod('all')" data-dash-period="all" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">الكل</button>
+                                <button onclick="setDashPeriod('today')" data-dash-period="today" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">اليوم</button>
+                                <button onclick="setDashPeriod('week')" data-dash-period="week" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">أسبوع</button>
+                                <button onclick="setDashPeriod('month')" data-dash-period="month" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">شهر</button>
+                                <button onclick="setDashPeriod('year')" data-dash-period="year" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">سنة</button>
+                                <button onclick="setDashPeriod('custom')" data-dash-period="custom" class="dash-period-btn px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">من - إلى</button>
+                            </div>
+                            <div id="dashCustomDateWrap" class="hidden flex items-center gap-2 bg-white px-3 py-2 rounded-xl border border-indigo-200 text-xs font-bold flex-wrap">
+                                <span class="text-slate-500">من:</span>
+                                <input type="date" id="dashDateFrom" onchange="renderDashboard()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold outline-none focus:border-indigo-500">
+                                <span class="text-slate-500">إلى:</span>
+                                <input type="date" id="dashDateTo" onchange="renderDashboard()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold outline-none focus:border-indigo-500">
+                            </div>
                         </div>
                     </div>
 
@@ -339,6 +349,20 @@
                                 <option value="work_vodafone">فودافون كاش الشغل</option>
                                 <option value="work_bank">البنك / إنستاباي</option>
                             </select>
+                            <select id="workFilterPeriod" onchange="onWorkPeriodChange()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl px-3 py-2 outline-none">
+                                <option value="all">كل الأوقات</option>
+                                <option value="today">اليوم</option>
+                                <option value="week">هذا الأسبوع</option>
+                                <option value="month">هذا الشهر</option>
+                                <option value="year">هذه السنة</option>
+                                <option value="custom">فترة محددة (من - إلى)</option>
+                            </select>
+                            <div id="workCustomDateWrap" class="hidden flex items-center gap-1.5 text-xs font-bold flex-wrap">
+                                <span class="text-slate-500">من:</span>
+                                <input type="date" id="workDateFrom" onchange="renderWorkTransactions()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-indigo-500">
+                                <span class="text-slate-500">إلى:</span>
+                                <input type="date" id="workDateTo" onchange="renderWorkTransactions()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-indigo-500">
+                            </div>
                             <button onclick="openQuickAddModal('work_tx')" class="mr-auto px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5">
                                 <i class="fa-solid fa-plus"></i><span>تسجيل وارد / مصروف</span>
                             </button>
@@ -441,6 +465,26 @@
                         <div class="bg-purple-50 border border-purple-100 p-4 rounded-2xl">
                             <p class="text-xs font-bold text-purple-700">المتاح (شامل الافتتاحي)</p>
                             <p id="personal-total-net" class="text-base md:text-xl font-extrabold text-purple-800 mt-1">0 ج.م</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 flex flex-wrap items-center gap-2">
+                        <select id="persFilterCat" onchange="renderPersonal()" class="bg-slate-100 text-xs font-bold rounded-xl px-3 py-2 outline-none">
+                            <option value="all">كل التصنيفات</option>
+                        </select>
+                        <select id="persFilterPeriod" onchange="onPersPeriodChange()" class="bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold rounded-xl px-3 py-2 outline-none">
+                            <option value="all">كل الأوقات</option>
+                            <option value="today">اليوم</option>
+                            <option value="week">هذا الأسبوع</option>
+                            <option value="month">هذا الشهر</option>
+                            <option value="year">هذه السنة</option>
+                            <option value="custom">فترة محددة (من - إلى)</option>
+                        </select>
+                        <div id="persCustomDateWrap" class="hidden flex items-center gap-1.5 text-xs font-bold flex-wrap">
+                            <span class="text-slate-500">من:</span>
+                            <input type="date" id="persDateFrom" onchange="renderPersonal()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-purple-500">
+                            <span class="text-slate-500">إلى:</span>
+                            <input type="date" id="persDateTo" onchange="renderPersonal()" class="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none focus:border-purple-500">
                         </div>
                     </div>
 
@@ -1249,6 +1293,10 @@
             return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
         }
 
+        function isWithdrawalTx(tx) {
+            return tx && (tx.category === 'مسحوبات شخصية' || tx.category === 'مسحوبات من الشغل');
+        }
+
         function saveData() {
             try {
                 const payload = {
@@ -1458,8 +1506,14 @@
             }, { totalCost: 0, monthlyDep: 0, accumDep: 0, bookValue: 0 });
         }
 
-        function matchesPeriod(dateStr, period) {
+        function matchesPeriod(dateStr, period, fromDate = '', toDate = '') {
             if (period === 'all') return true;
+            if (!dateStr) return false;
+            if (period === 'custom') {
+                if (fromDate && dateStr < fromDate) return false;
+                if (toDate && dateStr > toDate) return false;
+                return true;
+            }
             const d = new Date(dateStr + 'T00:00:00');
             const now = new Date();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -1471,6 +1525,9 @@
             }
             if (period === 'month') {
                 return d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+            }
+            if (period === 'year') {
+                return d.getFullYear() === today.getFullYear();
             }
             return true;
         }
@@ -1504,7 +1561,20 @@
             renderAll();
         }
 
-        function setDashPeriod(p) { state.dashPeriod = p; renderDashboard(); }
+        function setDashPeriod(p) {
+            state.dashPeriod = p;
+            const wrap = document.getElementById('dashCustomDateWrap');
+            if (wrap) {
+                wrap.classList.toggle('hidden', p !== 'custom');
+                if (p === 'custom') {
+                    const fromEl = document.getElementById('dashDateFrom');
+                    const toEl = document.getElementById('dashDateTo');
+                    if (fromEl && !fromEl.value) fromEl.value = todayStr(-30);
+                    if (toEl && !toEl.value) toEl.value = todayStr();
+                }
+            }
+            renderDashboard();
+        }
         function setOrderStatusFilter(f) { state.orderStatusFilter = f; renderWorkOrders(); }
 
         function renderAll() {
@@ -1529,11 +1599,13 @@
             });
 
             // صافي الكاش الفعلي للشغل في الفترة المختارة (بدون المسحوبات الشخصية)
+            const dashFrom = document.getElementById('dashDateFrom')?.value || '';
+            const dashTo = document.getElementById('dashDateTo')?.value || '';
             let workIn = 0, workOut = 0;
             state.transactions.forEach(tx => {
-                if (tx.scope === 'work' && !tx.isWithdrawal && matchesPeriod(tx.date, state.dashPeriod)) {
-                    if (tx.type === 'income') workIn += Number(tx.amount);
-                    if (tx.type === 'expense') workOut += Number(tx.amount);
+                if (tx.scope === 'work' && !isWithdrawalTx(tx) && matchesPeriod(tx.date, state.dashPeriod, dashFrom, dashTo)) {
+                    if (tx.type === 'income') workIn += Number(tx.amount || 0);
+                    if (tx.type === 'expense') workOut += Number(tx.amount || 0);
                 }
             });
             const cashProfit = workIn - workOut;
@@ -1885,21 +1957,40 @@
         }
 
         // ==================== 3. الوارد والمنصرف ====================
+        function onWorkPeriodChange() {
+            const period = document.getElementById('workFilterPeriod').value;
+            const wrap = document.getElementById('workCustomDateWrap');
+            if (wrap) {
+                wrap.classList.toggle('hidden', period !== 'custom');
+                if (period === 'custom') {
+                    const f = document.getElementById('workDateFrom');
+                    const t = document.getElementById('workDateTo');
+                    if (f && !f.value) f.value = todayStr(-30);
+                    if (t && !t.value) t.value = todayStr();
+                }
+            }
+            renderWorkTransactions();
+        }
+
         function renderWorkTransactions() {
             const cat = document.getElementById('workFilterCat').value;
             const wal = document.getElementById('workFilterWallet').value;
+            const period = document.getElementById('workFilterPeriod')?.value || 'all';
+            const fromDate = document.getElementById('workDateFrom')?.value || '';
+            const toDate = document.getElementById('workDateTo')?.value || '';
 
             const list = state.transactions.filter(tx => {
                 if (tx.scope !== 'work') return false;
                 if (cat !== 'all' && tx.category !== cat) return false;
                 if (wal !== 'all' && tx.wallet !== wal) return false;
+                if (!matchesPeriod(tx.date, period, fromDate, toDate)) return false;
                 return true;
             }).sort((a, b) => b.date.localeCompare(a.date));
 
             let tIn = 0, tOut = 0;
             list.forEach(tx => {
-                if (tx.type === 'income') tIn += Number(tx.amount);
-                else if (tx.type === 'expense' && !tx.isWithdrawal) tOut += Number(tx.amount);
+                if (tx.type === 'income') tIn += Number(tx.amount || 0);
+                else if (tx.type === 'expense') tOut += Number(tx.amount || 0);
             });
             document.getElementById('work-total-in').textContent = formatMoney(tIn);
             document.getElementById('work-total-out').textContent = formatMoney(tOut);
@@ -2277,8 +2368,33 @@
         }
 
         // ==================== 6. القسم الشخصي ====================
+        function onPersPeriodChange() {
+            const period = document.getElementById('persFilterPeriod').value;
+            const wrap = document.getElementById('persCustomDateWrap');
+            if (wrap) {
+                wrap.classList.toggle('hidden', period !== 'custom');
+                if (period === 'custom') {
+                    const f = document.getElementById('persDateFrom');
+                    const t = document.getElementById('persDateTo');
+                    if (f && !f.value) f.value = todayStr(-30);
+                    if (t && !t.value) t.value = todayStr();
+                }
+            }
+            renderPersonal();
+        }
+
         function renderPersonal() {
-            const list = state.transactions.filter(t => t.scope === 'personal').sort((a, b) => b.date.localeCompare(a.date));
+            const cat = document.getElementById('persFilterCat')?.value || 'all';
+            const period = document.getElementById('persFilterPeriod')?.value || 'all';
+            const fromDate = document.getElementById('persDateFrom')?.value || '';
+            const toDate = document.getElementById('persDateTo')?.value || '';
+
+            const list = state.transactions.filter(t => {
+                if (t.scope !== 'personal') return false;
+                if (cat !== 'all' && t.category !== cat) return false;
+                if (!matchesPeriod(t.date, period, fromDate, toDate)) return false;
+                return true;
+            }).sort((a, b) => b.date.localeCompare(a.date));
             let tIn = 0, tOut = 0;
             list.forEach(t => {
                 if (t.type === 'income') tIn += Number(t.amount);
@@ -2996,6 +3112,7 @@
             tx.date = newDate;
             tx.category = newCat;
             tx.wallet = newWallet;
+            tx.isWithdrawal = isWithdrawalTx(tx);
 
             if (tx.orderId) {
                 recalcOrderPaidFromTransactions(tx.orderId);
@@ -3121,6 +3238,16 @@
                 ]));
                 filterEl.innerHTML = `<option value="all">كل التصنيفات</option>` + combined.map(c => `<option value="${c}">${c}</option>`).join('');
                 if (prev === 'all' || combined.includes(prev)) filterEl.value = prev;
+            }
+            const persFilterEl = document.getElementById('persFilterCat');
+            if (persFilterEl) {
+                const prevP = persFilterEl.value || 'all';
+                const combinedP = Array.from(new Set([
+                    ...state.categories.personalExpense,
+                    ...state.categories.personalIncome
+                ]));
+                persFilterEl.innerHTML = `<option value="all">كل التصنيفات</option>` + combinedP.map(c => `<option value="${c}">${c}</option>`).join('');
+                if (prevP === 'all' || combinedP.includes(prevP)) persFilterEl.value = prevP;
             }
         }
 
