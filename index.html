@@ -43,23 +43,23 @@
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-        /* تنسيق الطباعة النظيف للفواتير وكشوف الحساب فقط */
+        /* تنسيق الطباعة النظيف متعدد الصفحات للفواتير وكشوف الحساب */
         @media print {
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-            body * { visibility: hidden !important; }
-            .print-active, .print-active * { visibility: visible !important; }
-            .print-active {
-                position: fixed !important;
-                left: 0 !important;
-                top: 0 !important;
+            @page { margin: 12mm; }
+            body { background: white !important; }
+            body > *:not(#print-root) { display: none !important; }
+            #print-root {
+                display: block !important;
+                position: static !important;
                 width: 100% !important;
-                max-height: none !important;
-                overflow: visible !important;
-                padding: 20px !important;
                 background: white !important;
-                box-shadow: none !important;
-                z-index: 9999 !important;
             }
+            #print-root .overflow-x-auto { overflow: visible !important; }
+            #print-root table { width: 100% !important; border-collapse: collapse !important; page-break-inside: auto; }
+            #print-root thead { display: table-header-group; }
+            #print-root tfoot { display: table-row-group; }
+            #print-root tr { page-break-inside: avoid; break-inside: avoid; }
             .no-print { display: none !important; }
         }
     </style>
@@ -3539,12 +3539,12 @@
 
         // ==================== طباعة ونسخ وإشعارات ====================
         function printSection(elementId) {
-            document.querySelectorAll('.print-active').forEach(el => el.classList.remove('print-active'));
             const target = document.getElementById(elementId);
-            if (!target) return;
-            target.classList.add('print-active');
+            const printRoot = document.getElementById('print-root');
+            if (!target || !printRoot) return;
+            printRoot.innerHTML = target.innerHTML;
             window.print();
-            setTimeout(() => target.classList.remove('print-active'), 500);
+            setTimeout(() => { printRoot.innerHTML = ''; }, 1000);
         }
 
         function copyTextToClipboard(text, successMsg) {
@@ -3843,5 +3843,7 @@
             initFirebase();
         };
     </script>
+    <!-- حاوية الطباعة النظيفة متعددة الصفحات -->
+    <div id="print-root" class="hidden space-y-4"></div>
 </body>
 </html>
