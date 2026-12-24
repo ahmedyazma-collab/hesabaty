@@ -792,8 +792,25 @@
                         </div>
                         <p id="wtSupplierHint" class="text-[10px] text-amber-800 font-semibold leading-relaxed"></p>
                     </div>
+                    <!-- بنود فاتورة المورد المفصلة (بيان - عدد - سعر - إجمالي) -->
+                    <div id="wtBillItemsSection" class="hidden space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-extrabold text-amber-900">بنود فاتورة المشتريات (بيان / عدد / سعر / إجمالي)</label>
+                            <button type="button" onclick="addSupplierBillItemRow()" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[11px] font-extrabold flex items-center gap-1">
+                                <i class="fa-solid fa-plus"></i><span>إضافة بند</span>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-12 gap-1.5 px-2 text-[10px] font-extrabold text-slate-500">
+                            <span class="col-span-5">البيان</span>
+                            <span class="col-span-2 text-center">العدد</span>
+                            <span class="col-span-2 text-center">السعر</span>
+                            <span class="col-span-2 text-center">الإجمالي</span>
+                            <span class="col-span-1"></span>
+                        </div>
+                        <div id="wtBillItemsContainer" class="space-y-2"></div>
+                    </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-600 mb-1">التفاصيل / البيان *</label>
+                        <label id="wtNoteLabel" class="block text-xs font-bold text-slate-600 mb-1">التفاصيل / البيان *</label>
                         <input type="text" id="wtNote" required placeholder="مثلاً: سداد دفعة، شراء ورق كوشيه، فاتورة كهرباء..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold outline-none">
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -1157,10 +1174,19 @@
                 <h3 class="font-extrabold text-base text-slate-800">تعديل فاتورة المورد</h3>
                 <button onclick="closeModal('editBillModal')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form onsubmit="submitEditBill(event)" class="p-5 space-y-3.5">
+            <form onsubmit="submitEditBill(event)" class="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
                 <input type="hidden" id="editBillId">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-extrabold text-amber-900">بنود الفاتورة (اختياري للتفصيل)</label>
+                        <button type="button" onclick="addEditBillItemRow()" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg text-[11px] font-extrabold flex items-center gap-1">
+                            <i class="fa-solid fa-plus"></i><span>إضافة بند</span>
+                        </button>
+                    </div>
+                    <div id="editBillItemsContainer" class="space-y-2"></div>
+                </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">البيان / التفاصيل *</label>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">ملاحظة / عنوان الفاتورة *</label>
                     <input type="text" id="editBillDesc" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold outline-none focus:border-indigo-500">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
@@ -2089,6 +2115,91 @@
             openModal('invoiceModal');
         }
 
+        function openSupplierBillModal(billId) {
+            const bill = state.supplierBills.find(b => b.id === billId);
+            if (!bill) return;
+            const supp = state.parties.find(p => p.id === bill.supplierId);
+            const items = (Array.isArray(bill.items) && bill.items.length)
+                ? bill.items
+                : [{ desc: bill.desc || 'مشتريات', qty: 1, price: Number(bill.total || 0) }];
+            const paid = Number(bill.paid || 0);
+            const remaining = Math.max(0, Number(bill.total || 0) - paid);
+
+            let wa = `🧾 *فاتورة مشتريات مورد*\n`;
+            wa += `🏭 المورد: *${supp?.name || ''}*\n`;
+            wa += `📅 التاريخ: ${bill.date}\n`;
+            wa += `════════════════════\n`;
+            const rows = items.map((item, i) => {
+                const lineTotal = Number(item.qty) * Number(item.price);
+                wa += `${i + 1}. ${item.desc}\n   (العدد: ${item.qty} × السعر: ${formatMoney(item.price)}) = *${formatMoney(lineTotal)}*\n`;
+                return `
+                    <tr class="border-b border-slate-200 text-xs">
+                        <td class="py-2.5 px-3 font-bold text-slate-800 border-l border-slate-200">${item.desc}</td>
+                        <td class="py-2.5 px-2 text-center font-bold text-slate-700 border-l border-slate-200 whitespace-nowrap">${item.qty}</td>
+                        <td class="py-2.5 px-2 text-center font-semibold text-slate-700 border-l border-slate-200 whitespace-nowrap">${formatMoney(item.price)}</td>
+                        <td class="py-2.5 px-3 text-center font-extrabold text-slate-900 whitespace-nowrap">${formatMoney(lineTotal)}</td>
+                    </tr>`;
+            }).join('');
+            wa += `════════════════════\n`;
+            wa += `💰 إجمالي الفاتورة: *${formatMoney(bill.total)}*\n`;
+            wa += `✅ المدفوع: *${formatMoney(paid)}*\n`;
+            wa += `📌 المتبقي: *${formatMoney(remaining)}*`;
+            state.currentInvoiceWhatsApp = wa;
+
+            document.getElementById('printable-invoice').innerHTML = `
+                <div class="flex items-start justify-between border-b-2 border-slate-300 pb-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-amber-700">فاتورة مشتريات مورد</h2>
+                        <p class="text-xs font-bold text-slate-500 mt-1">${bill.desc || 'تفاصيل الفاتورة'}</p>
+                    </div>
+                    <div class="text-left text-xs text-slate-600 space-y-0.5">
+                        <p><strong>التاريخ:</strong> ${bill.date}</p>
+                    </div>
+                </div>
+                <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                        <p class="text-slate-500 font-bold">المورد:</p>
+                        <p class="text-sm font-extrabold text-slate-800 mt-0.5">${supp?.name || ''}</p>
+                    </div>
+                    ${supp?.phone ? `<div class="text-left"><span class="text-slate-500 font-bold block">تليفون:</span><strong class="text-slate-800" dir="ltr">${supp.phone}</strong></div>` : ''}
+                </div>
+                <div class="overflow-x-auto border border-slate-300 rounded-2xl">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 text-xs font-extrabold border-b-2 border-slate-300">
+                                <th class="py-3 px-3 border-l border-slate-200 w-1/2">البيان</th>
+                                <th class="py-3 px-2 text-center border-l border-slate-200">العدد</th>
+                                <th class="py-3 px-2 text-center border-l border-slate-200">السعر</th>
+                                <th class="py-3 px-3 text-center">الإجمالي</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                        <tfoot>
+                            <tr class="bg-amber-50/90 border-t-2 border-slate-300 text-xs md:text-sm">
+                                <td colspan="3" class="py-3 px-3 font-extrabold text-amber-900 text-left border-l border-slate-200">إجمالي الفاتورة</td>
+                                <td class="py-3 px-3 text-center font-extrabold text-amber-900 whitespace-nowrap">${formatMoney(bill.total)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5 text-center pt-1">
+                    <div class="bg-slate-100 border border-slate-200 p-3 rounded-2xl">
+                        <span class="text-[11px] text-slate-500 font-bold block">إجمالي الفاتورة</span>
+                        <strong class="text-sm md:text-base text-slate-900">${formatMoney(bill.total)}</strong>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
+                        <span class="text-[11px] text-emerald-700 font-bold block">المدفوع</span>
+                        <strong class="text-sm md:text-base text-emerald-800">${formatMoney(paid)}</strong>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 p-3 rounded-2xl">
+                        <span class="text-[11px] text-amber-700 font-bold block">المتبقي</span>
+                        <strong class="text-sm md:text-base text-amber-900">${formatMoney(remaining)}</strong>
+                    </div>
+                </div>
+            `;
+            openModal('invoiceModal');
+        }
+
         // ==================== 3. الوارد والمنصرف ====================
         function onWorkPeriodChange() {
             const period = document.getElementById('workFilterPeriod').value;
@@ -2290,6 +2401,7 @@
                 let actionBtns = '';
                 if (r.kind === 'bill') {
                     actionBtns = `<div class="inline-flex items-center justify-center gap-1">
+                        <button onclick="openSupplierBillModal('${r.refId}')" title="عرض وطباعة الفاتورة" class="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-file-invoice text-[11px]"></i></button>
                         <button onclick="statementEditAction('bill', '${r.refId}', '${partyId}')" title="تعديل الفاتورة" class="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
                         <button onclick="confirmDeleteSupplierBill('${r.refId}')" title="حذف الفاتورة" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-trash text-[11px]"></i></button>
                     </div>`;
@@ -2650,6 +2762,8 @@
             document.getElementById('wtNote').value = '';
             document.getElementById('wtTotal').value = '';
             document.getElementById('wtPaid').value = '';
+            const sbCont = document.getElementById('wtBillItemsContainer');
+            if (sbCont) { sbCont.innerHTML = ''; addSupplierBillItemRow(); }
             // إذا تم فتحه من زر "فاتورة شراء" ببطاقة مورد اجعله فاتورة مشتريات، وإلا الافتراضي سداد دفعة
             const isPreselectedSupplier = preselectPartyId && state.parties.some(p => p.id === preselectPartyId && p.type === 'supplier');
             state.wtSupplierAction = isPreselectedSupplier ? 'bill' : 'payment';
@@ -2900,6 +3014,39 @@
             }
         }
 
+        function addSupplierBillItemRow(desc = '', qty = 1, price = '') {
+            const container = document.getElementById('wtBillItemsContainer');
+            if (!container) return;
+            const div = document.createElement('div');
+            div.className = 'sb-item-row grid grid-cols-12 gap-1.5 items-center bg-amber-50/60 p-2 rounded-xl border border-amber-200/70';
+            div.innerHTML = `
+                <input type="text" placeholder="البيان *" value="${desc}" class="sb-desc col-span-5 bg-white border border-slate-200 rounded-lg px-2 py-2 text-xs font-bold outline-none">
+                <input type="number" min="0.01" step="any" value="${qty}" oninput="recalcSupplierBillTotals()" placeholder="العدد" class="sb-qty col-span-2 bg-white border border-slate-200 rounded-lg px-1.5 py-2 text-xs font-bold text-center outline-none">
+                <input type="number" min="0" step="0.01" value="${price}" oninput="recalcSupplierBillTotals()" placeholder="السعر" class="sb-price col-span-2 bg-white border border-slate-200 rounded-lg px-1.5 py-2 text-xs font-bold text-center outline-none">
+                <span class="sb-line-total col-span-2 text-center text-[11px] font-extrabold text-amber-900 truncate">0</span>
+                <button type="button" onclick="this.parentElement.remove(); recalcSupplierBillTotals();" class="col-span-1 text-rose-500 hover:text-rose-700 text-xs flex items-center justify-center"><i class="fa-solid fa-trash"></i></button>
+            `;
+            container.appendChild(div);
+            recalcSupplierBillTotals();
+        }
+
+        function recalcSupplierBillTotals() {
+            let grand = 0;
+            document.querySelectorAll('#wtBillItemsContainer .sb-item-row').forEach(row => {
+                const qty = parseFloat(row.querySelector('.sb-qty').value) || 0;
+                const price = parseFloat(row.querySelector('.sb-price').value) || 0;
+                const line = qty * price;
+                grand += line;
+                const lt = row.querySelector('.sb-line-total');
+                if (lt) lt.textContent = Number(line).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+            });
+            if (state.workTxType === 'expense' && document.getElementById('wtSupplier').value && state.wtSupplierAction === 'bill') {
+                document.getElementById('wtTotal').value = grand > 0 ? Number(grand.toFixed(2)) : '';
+                syncWtPaid();
+            }
+            return grand;
+        }
+
         function onWtSupplierChange() {
             const isExp = state.workTxType === 'expense';
             const supplierId = document.getElementById('wtSupplier').value;
@@ -2907,6 +3054,11 @@
             document.getElementById('wtSupplierActionWrap').classList.toggle('hidden', !showAction);
 
             if (!showAction) {
+                document.getElementById('wtBillItemsSection').classList.add('hidden');
+                document.getElementById('wtNote').required = true;
+                document.getElementById('wtNoteLabel').textContent = 'التفاصيل / البيان *';
+                document.getElementById('wtTotal').readOnly = false;
+                document.getElementById('wtTotal').classList.remove('bg-amber-50');
                 document.getElementById('wtPaidWrap').classList.add('hidden');
                 document.getElementById('wtTotalWrap').classList.add('col-span-2');
                 document.getElementById('wtTotalLabel').textContent = 'المبلغ (ج.م) *';
@@ -2927,18 +3079,35 @@
             if (hint) {
                 hint.textContent = isPay
                     ? 'سيتم خصم هذا المبلغ مباشرة من رصيد المورد كدفعة سداد (ولن تُضاف فاتورة جديدة على حسابك).'
-                    : 'سيتم تسجيل فاتورة مشتريات جديدة بالمبلغ الإجمالي في حساب المورد، وخصم المدفوع الآن فقط.';
+                    : 'أضف بنود الفاتورة (البيان، العدد، السعر) ليُحسب الإجمالي تلقائياً، ويُخصم المدفوع الآن فقط من حساب المورد.';
             }
 
+            const billSec = document.getElementById('wtBillItemsSection');
+            const noteInput = document.getElementById('wtNote');
+            const noteLabel = document.getElementById('wtNoteLabel');
+            const totalInput = document.getElementById('wtTotal');
+
             if (isPay) {
+                billSec.classList.add('hidden');
+                noteInput.required = true;
+                noteLabel.textContent = 'التفاصيل / البيان *';
+                totalInput.readOnly = false;
+                totalInput.classList.remove('bg-amber-50');
                 document.getElementById('wtPaidWrap').classList.add('hidden');
                 document.getElementById('wtTotalWrap').classList.add('col-span-2');
                 document.getElementById('wtTotalLabel').textContent = 'مبلغ الدفعة المسددة للمورد (ج.م) *';
             } else {
+                billSec.classList.remove('hidden');
+                noteInput.required = false;
+                noteLabel.textContent = 'ملاحظة عامة على الفاتورة (اختياري)';
+                totalInput.readOnly = true;
+                totalInput.classList.add('bg-amber-50');
+                const cont = document.getElementById('wtBillItemsContainer');
+                if (cont && !cont.children.length) addSupplierBillItemRow();
                 document.getElementById('wtPaidWrap').classList.remove('hidden');
                 document.getElementById('wtTotalWrap').classList.remove('col-span-2');
-                document.getElementById('wtTotalLabel').textContent = 'إجمالي الفاتورة (ج.م) *';
-                syncWtPaid();
+                document.getElementById('wtTotalLabel').textContent = 'إجمالي الفاتورة (تلقائي)';
+                recalcSupplierBillTotals();
             }
         }
 
@@ -2964,15 +3133,26 @@
             const txId = genId('tx');
 
             if (isSupplierBill) {
+                const items = [];
+                document.querySelectorAll('#wtBillItemsContainer .sb-item-row').forEach(row => {
+                    const desc = row.querySelector('.sb-desc').value.trim();
+                    const qty = parseFloat(row.querySelector('.sb-qty').value) || 1;
+                    const price = parseFloat(row.querySelector('.sb-price').value) || 0;
+                    if (desc) items.push({ desc, qty, price });
+                });
+                if (!items.length) { showToast('أضف بنداً واحداً على الأقل في فاتورة المورد'); return; }
+                const calcTotal = items.reduce((s, i) => s + (i.qty * i.price), 0);
+                const autoDesc = items.map(i => `${i.desc}${i.qty !== 1 ? ' (' + i.qty + ')' : ''}`).join(' + ');
+                const finalDesc = note || autoDesc;
                 const billId = genId('sb');
-                state.supplierBills.unshift({ id: billId, supplierId, date, desc: note, total, paid, txId: paid > 0 ? txId : null });
+                state.supplierBills.unshift({ id: billId, supplierId, date, desc: finalDesc, items, total: calcTotal, paid, txId: paid > 0 ? txId : null });
                 if (paid > 0) {
                     state.transactions.unshift({
-                        id: txId, scope: 'work', type: 'expense', amount: paid, category, wallet, date, note,
+                        id: txId, scope: 'work', type: 'expense', amount: paid, category, wallet, date, note: finalDesc,
                         partyId: supplierId, billId
                     });
                 }
-                showToast('تم تسجيل فاتورة المشتريات وتحديث حساب المورد');
+                showToast('تم تسجيل فاتورة المشتريات المفصلة وتحديث حساب المورد');
             } else {
                 if (total > 0) {
                     state.transactions.unshift({
@@ -3349,6 +3529,38 @@
             });
         }
 
+        function addEditBillItemRow(desc = '', qty = 1, price = '') {
+            const container = document.getElementById('editBillItemsContainer');
+            if (!container) return;
+            const div = document.createElement('div');
+            div.className = 'eb-item-row grid grid-cols-12 gap-1.5 items-center bg-amber-50/60 p-2 rounded-xl border border-amber-200/70';
+            div.innerHTML = `
+                <input type="text" placeholder="البيان *" value="${desc}" class="eb-desc col-span-5 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold outline-none">
+                <input type="number" min="0.01" step="any" value="${qty}" oninput="recalcEditBillTotals()" placeholder="العدد" class="eb-qty col-span-2 bg-white border border-slate-200 rounded-lg px-1.5 py-1.5 text-xs font-bold text-center outline-none">
+                <input type="number" min="0" step="0.01" value="${price}" oninput="recalcEditBillTotals()" placeholder="السعر" class="eb-price col-span-2 bg-white border border-slate-200 rounded-lg px-1.5 py-1.5 text-xs font-bold text-center outline-none">
+                <span class="eb-line-total col-span-2 text-center text-[11px] font-extrabold text-amber-900 truncate">0</span>
+                <button type="button" onclick="this.parentElement.remove(); recalcEditBillTotals();" class="col-span-1 text-rose-500 hover:text-rose-700 text-xs flex items-center justify-center"><i class="fa-solid fa-trash"></i></button>
+            `;
+            container.appendChild(div);
+            recalcEditBillTotals();
+        }
+
+        function recalcEditBillTotals() {
+            const rows = document.querySelectorAll('#editBillItemsContainer .eb-item-row');
+            let grand = 0;
+            rows.forEach(row => {
+                const qty = parseFloat(row.querySelector('.eb-qty').value) || 0;
+                const price = parseFloat(row.querySelector('.eb-price').value) || 0;
+                const line = qty * price;
+                grand += line;
+                const lt = row.querySelector('.eb-line-total');
+                if (lt) lt.textContent = Number(line).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+            });
+            if (rows.length > 0 && grand > 0) {
+                document.getElementById('editBillTotal').value = Number(grand.toFixed(2));
+            }
+        }
+
         function openEditBillModal(billId) {
             const bill = state.supplierBills.find(b => b.id === billId);
             if (!bill) return;
@@ -3356,6 +3568,13 @@
             document.getElementById('editBillDesc').value = bill.desc || '';
             document.getElementById('editBillTotal').value = Number(bill.total || 0);
             document.getElementById('editBillDate').value = bill.date || todayStr();
+            const cont = document.getElementById('editBillItemsContainer');
+            if (cont) {
+                cont.innerHTML = '';
+                if (Array.isArray(bill.items) && bill.items.length) {
+                    bill.items.forEach(it => addEditBillItemRow(it.desc, it.qty, it.price));
+                }
+            }
             openModal('editBillModal');
         }
 
@@ -3364,8 +3583,20 @@
             const billId = document.getElementById('editBillId').value;
             const bill = state.supplierBills.find(b => b.id === billId);
             if (!bill) return;
+            const items = [];
+            document.querySelectorAll('#editBillItemsContainer .eb-item-row').forEach(row => {
+                const desc = row.querySelector('.eb-desc').value.trim();
+                const qty = parseFloat(row.querySelector('.eb-qty').value) || 1;
+                const price = parseFloat(row.querySelector('.eb-price').value) || 0;
+                if (desc) items.push({ desc, qty, price });
+            });
+            if (items.length) {
+                bill.items = items;
+                bill.total = items.reduce((s, i) => s + (i.qty * i.price), 0);
+            } else {
+                bill.total = parseFloat(document.getElementById('editBillTotal').value) || 0;
+            }
             bill.desc = document.getElementById('editBillDesc').value.trim();
-            bill.total = parseFloat(document.getElementById('editBillTotal').value) || 0;
             bill.date = document.getElementById('editBillDate').value;
             state.isDemo = false;
             saveData();
